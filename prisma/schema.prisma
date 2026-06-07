@@ -1,0 +1,258 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Existing Models ────────────────────────────────────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  resumes      Resume[]
+  atsScores    AtsScore[]
+  suggestions  AiSuggestion[]
+  jobProfile   UserJobProfile?
+  savedJobs    SavedJob[]
+  applications JobApplication[]
+
+  @@index([clerkId])
+}
+
+model Resume {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title     String       @default("Untitled Resume")
+  status    ResumeStatus @default(DRAFT)
+
+  fullName       String?
+  targetRole     String?
+  email          String?
+  phone          String?
+  linkedin       String?
+  portfolio      String?
+  location       String?
+  summary        String?  @db.Text
+  experience     Json?
+  education      Json?
+  skills         String?  @db.Text
+  certifications String?  @db.Text
+  projects       Json?
+  generatedHtml  String?  @db.Text
+  generatedAt    DateTime?
+  latestAtsScore Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  atsScores   AtsScore[]
+  suggestions AiSuggestion[]
+  versions    ResumeVersion[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model ResumeVersion {
+  id        String   @id @default(cuid())
+  resumeId  String
+  resume    Resume   @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  versionNumber Int
+  html          String   @db.Text
+  atsScore      Int?
+  createdAt     DateTime @default(now())
+
+  @@index([resumeId])
+}
+
+model AtsScore {
+  id       String @id @default(cuid())
+  resumeId String
+  resume   Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  overallScore    Int
+  contactScore    Int @default(0)
+  summaryScore    Int @default(0)
+  experienceScore Int @default(0)
+  skillsScore     Int @default(0)
+  educationScore  Int @default(0)
+  formattingScore Int @default(0)
+  keywordsScore   Int @default(0)
+  actionVerbScore Int @default(0)
+
+  rating          String
+  missingKeywords String[] @default([])
+  suggestions     Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([resumeId])
+  @@index([userId])
+}
+
+model AiSuggestion {
+  id       String @id @default(cuid())
+  resumeId String
+  resume   Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type     SuggestionType
+  section  String
+  original String  @db.Text
+  improved String  @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([resumeId])
+}
+
+// ── Job Platform Models ──────────────────────────────────────────────────────
+
+model Job {
+  id          String  @id @default(cuid())
+  externalId  String
+  platform    String  // JobPlatform enum value as string
+
+  title       String
+  company     String
+  location    String
+  country     String  @default("IN")
+  salary      String?
+  salaryMin   Int?
+  salaryMax   Int?
+  currency    String  @default("INR")
+  description String  @db.Text
+  shortDesc   String?
+  skills      String[] @default([])
+  jobType     String  @default("full-time")
+  workMode    String  @default("onsite")
+  seniority   String  @default("mid")
+  experience  String?
+  applyUrl    String
+  companyLogo String?
+  postedAt    DateTime?
+  isActive    Boolean  @default(true)
+  isVerified  Boolean  @default(false)
+
+  fetchedAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  savedBy      SavedJob[]
+  applications JobApplication[]
+
+  @@unique([externalId, platform])
+  @@index([platform])
+  @@index([title])
+  @@index([company])
+  @@index([isActive])
+}
+
+model UserJobProfile {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  preferredRoles       String[]  @default([])
+  preferredLocations   String[]  @default([])
+  salaryMin            Int?
+  salaryMax            Int?
+  currency             String    @default("INR")
+  workModes            String[]  @default([])
+  jobTypes             String[]  @default([])
+  industries           String[]  @default([])
+  experienceYears      Int?
+  noticePeriod         String?
+  isActivelyLooking    Boolean   @default(true)
+  excludeCompanies     String[]  @default([])
+  preferredCompanySize String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SavedJob {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId      String
+  job        Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  matchScore Int?
+  notes      String?  @db.Text
+  savedAt    DateTime @default(now())
+
+  @@unique([userId, jobId])
+  @@index([userId])
+}
+
+model JobApplication {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId  String?
+  job    Job?   @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  // Manual-entry fields (populated when job is from external source or typed manually)
+  jobTitle  String
+  company   String
+  location  String  @default("")
+  applyUrl  String  @default("")
+  salary    String  @default("")
+  workMode  String  @default("onsite")
+  platform  String  @default("other")
+
+  status       ApplicationStatus @default(APPLIED)
+  appliedAt    DateTime          @default(now())
+  notes        String?           @db.Text
+  nextStep     String?
+  nextStepDate DateTime?
+  matchScore   Int?
+  resumeId     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([appliedAt])
+}
+
+// ── Enums ────────────────────────────────────────────────────────────────────
+
+enum ResumeStatus {
+  DRAFT
+  COMPLETE
+  ARCHIVED
+}
+
+enum SuggestionType {
+  SUMMARY
+  EXPERIENCE
+  SKILLS
+  PROJECT
+  GENERAL
+}
+
+enum ApplicationStatus {
+  SAVED
+  APPLIED
+  SCREENING
+  INTERVIEW
+  OFFER
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}

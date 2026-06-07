@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Allow: /sign-in
+Allow: /sign-up
+Allow: /billing
+Disallow: /dashboard
+Disallow: /api/
+
+Sitemap: https://resumeai.app/sitemap.xml
